@@ -1,0 +1,21 @@
+# Document pack contents
+
+| File | Purpose |
+|---|---|
+| `AGENTS.md` | General coding-agent rules |
+| `.github/copilot-instructions.md` | GitHub Copilot repository instructions |
+| `.env.example` | Safe environment-variable template |
+| `docs/00_START_HERE.md` | 00 START HERE |
+| `docs/01_PRODUCT_REQUIREMENTS.md` | 01 PRODUCT REQUIREMENTS |
+| `docs/02_UX_UI_SPECIFICATION.md` | 02 UX UI SPECIFICATION |
+| `docs/03_USER_JOURNEYS.md` | 03 USER JOURNEYS |
+| `docs/04_TECHNICAL_ARCHITECTURE.md` | 04 TECHNICAL ARCHITECTURE |
+| `docs/05_DATA_MODEL.md` | 05 DATA MODEL |
+| `docs/06_AI_AND_PLANNING_ENGINE.md` | 06 AI AND PLANNING ENGINE |
+| `docs/07_API_AND_RESOURCE_REGISTER.md` | 07 API AND RESOURCE REGISTER |
+| `docs/08_SECURITY_PRIVACY.md` | 08 SECURITY PRIVACY |
+| `docs/09_IMPLEMENTATION_ROADMAP.md` | 09 IMPLEMENTATION ROADMAP |
+| `docs/10_TESTING_AND_ACCEPTANCE.md` | 10 TESTING AND ACCEPTANCE |
+| `docs/11_DECISIONS_AND_BACKLOG.md` | 11 DECISIONS AND BACKLOG |
+| `docs/12_COPILOT_PROMPT_TEMPLATES.md` | 12 COPILOT PROMPT TEMPLATES |
+| `docs/13_KNOWN_ISSUES_AND_VERIFICATION_LOG.md` | 13 KNOWN ISSUES AND VERIFICATION LOG |
