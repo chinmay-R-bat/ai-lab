@@ -75,7 +75,9 @@ Provider-selection variables:
 
 ## Phase 5 — AI provider and assistant
 
-**Current progress:** Phase 5B connects OpenRouter behind the AI application service and explicit live gates. Mock remains the default. Itinerary selection uses supplied place keys and deterministic route/budget/schedule/feasibility recalculation. Assistant changes remain allow-listed proposals requiring approval. Inference failures produce labelled local fallback or retry states. Automated tests use mocked HTTP only; no live OpenRouter request has been made. Browser-local disclosure acknowledgement is not permanent or server-audited consent.
+**Implementation status:** Phase 5B implementation is present. OpenRouter is behind the AI application service and explicit live gates; mock remains the default. Itinerary selection uses supplied place keys and deterministic route/budget/schedule/feasibility recalculation. Assistant changes remain allow-listed proposals requiring approval. Inference failures produce labelled local fallback or retry states. Browser-local disclosure acknowledgement is not permanent or server-audited consent.
+
+**Verification status (2026-11-29):** 38 focused AI tests and all 114 tests passed; lint, typecheck and production build passed after fixing a TypeScript narrowing error in provider selection. The local mock browser flow generated an itinerary, previewed and rejected a proposal without changing the trip, applied a fresh proposal, and rejected a stale proposal while preserving the latest trip. No live OpenRouter request was made. Live-provider quality remains unverified by design; outstanding Phase 4 browser issues remain in `docs/13_KNOWN_ISSUES_AND_VERIFICATION_LOG.md`.
 
 Tasks:
 - Preserve `AI_PROVIDER=mock`; require `OPENROUTER_LIVE_ENABLED`, a reviewed exact model, server key, current disclosure acknowledgement and explicit per-page choice.
@@ -85,7 +87,7 @@ Tasks:
 - Keep provider/model metadata visible where available and label deterministic fallbacks separately from mock/live AI.
 - Keep assistant changes in the existing structured patch allowlist with preview, approval and revalidation.
 
-Exit criteria: mock mode works offline; mocked-HTTP tests prove OpenRouter request construction and validation; live use is impossible without every gate; actual live-provider quality and browser journeys are verified manually before relying on them. Phase 6 remains separate.
+Exit criteria: mock mode works offline; mocked-HTTP tests prove OpenRouter request construction and validation; live use is impossible without every gate; local mock itinerary and proposal journeys are manually verified. Live-provider quality must be checked manually before relying on live AI and remains pending until a live check is explicitly authorized. Phase 6 remains separate.
 
 ## Phase 6 — Persistence and authentication
 

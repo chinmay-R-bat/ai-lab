@@ -1,6 +1,6 @@
 # Wayfinder — AI Travel Planner (working name)
 
-> Copilot-ready project blueprint. The product name is provisional; the requirements and technical decisions are the current baseline.
+> Existing local-first Next.js application. The product name is provisional; the requirements and technical decisions are the current baseline.
 
 ## What this project is
 
@@ -10,7 +10,7 @@ The product uses a **hybrid planning model**:
 
 - An LLM interprets natural-language requests, recommends experiences from retrieved data, explains choices and proposes edits.
 - Deterministic application code owns budget arithmetic, time arithmetic, route sequencing, validation and persistence.
-- OpenRouter is the selected LLM gateway; the model is configurable and starts with `openrouter/free` for zero-model-cost experiments. External providers supply map tiles, geocoding, place data, routes, weather and currency reference rates. Providers are replaceable and may be unavailable or rate-limited.
+- OpenRouter is the selected LLM gateway, but live use is gated and requires a specifically reviewed model. Mock AI remains the default. External providers supply map tiles, geocoding, place data, routes, weather and currency reference rates. Providers are replaceable and may be unavailable or rate-limited.
 
 ## Important development constraints
 
@@ -35,17 +35,16 @@ The product uses a **hybrid planning model**:
 11. [`docs/10_TESTING_AND_ACCEPTANCE.md`](docs/10_TESTING_AND_ACCEPTANCE.md) — tests and release acceptance.
 12. [`docs/11_DECISIONS_AND_BACKLOG.md`](docs/11_DECISIONS_AND_BACKLOG.md) — product decisions and deferred features.
 
-## First local setup
+## Local development
 
-The project has not been scaffolded yet. When ready, create a Next.js App Router project using the current official `create-next-app` defaults (TypeScript, Tailwind CSS, ESLint, App Router and the `@/*` alias). Use a currently supported Node.js LTS release that satisfies the current Next.js requirement. Do not hard-code old package versions from this document; consult the current official docs.
+This repository already contains the Next.js App Router application and its documentation. Continue in this checkout; do not scaffold another app or copy the documentation pack over the existing files. With a supported Node.js version installed, use the lockfile and start the local app:
 
 ```bash
-npx create-next-app@latest wayfinder
-cd wayfinder
+npm ci
 npm run dev
 ```
 
-Then copy this documentation pack into the project root, preserving `AGENTS.md`, `.github/copilot-instructions.md`, `docs/` and `.env.example`.
+The demo defaults to mock providers and does not require external API credentials.
 
 ## Local-first build principle
 
@@ -53,13 +52,14 @@ The app must have a useful demo mode with seeded attractions and deterministic m
 
 ## Selected AI integration
 
-OpenRouter is the chosen AI gateway. Start with `AI_PROVIDER=mock`; when ready, create an OpenRouter key and configure `OPENROUTER_API_KEY` plus `OPENROUTER_MODEL=openrouter/free` in `.env.local`. Keep all OpenRouter calls server-side. See `docs/07_API_AND_RESOURCE_REGISTER.md` for setup, free-tier caveats and privacy notes.
+OpenRouter is the chosen AI gateway. Keep `AI_PROVIDER=mock` for the local demo. Live inference requires explicit server-side enablement, the server-side key, policy review, the current disclosure acknowledgement, an explicit per-page choice, and a specifically reviewed model slug. Dynamic aliases such as `openrouter/free` and `openrouter/auto` are refused. Keep all OpenRouter calls server-side; no live request is needed for local development or automated tests. See `docs/07_API_AND_RESOURCE_REGISTER.md` for provider and privacy notes.
 
 ## Current status
 
-- Product scope and MVP requirements: defined.
-- UX/UI direction and user journeys: specified.
-- Technical architecture: selected; Next.js modular monolith, not a separate Python backend.
-- API services: candidates documented; credentials and external accounts are not yet supplied.
+- Existing application: Next.js App Router, TypeScript, Tailwind CSS and local demo providers.
+- Phases 0–5A: implemented; Phase 5B implementation is present.
+- Phase 5B verification (2026-11-29): focused AI tests, full tests, lint, typecheck and production build passed. The mock itinerary and assistant proposal workflow was checked in a local browser; no live OpenRouter request was made. See `docs/09_IMPLEMENTATION_ROADMAP.md` and `docs/13_KNOWN_ISSUES_AND_VERIFICATION_LOG.md` for evidence and remaining gates.
+- Phase 4 browser/provider issues: still open as recorded in the verification log.
+- Supabase / Phase 6: not started.
 - Deployment: intentionally deferred.
 - Brand name: provisional “Wayfinder”; may be renamed before visual polish.

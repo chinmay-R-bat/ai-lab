@@ -28,14 +28,13 @@ export function selectAIProvider(input: {
 
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
   const model = process.env.OPENROUTER_MODEL?.trim();
-  const configured = Boolean(apiKey && model);
   const featureEnabled =
     process.env.AI_PROVIDER?.trim().toLowerCase() === "openrouter" &&
     process.env.OPENROUTER_LIVE_ENABLED?.trim().toLowerCase() === "true";
   const policyReviewed =
     process.env.OPENROUTER_POLICY_REVIEWED?.trim().toLowerCase() === "true";
 
-  if (!configured) {
+  if (!apiKey || !model) {
     return {
       status: "unavailable",
       error: {
