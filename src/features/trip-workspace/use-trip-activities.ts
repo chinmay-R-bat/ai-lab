@@ -18,13 +18,13 @@ function isActivity(value: unknown): value is Activity {
   );
 }
 
-export function useTripActivities(trip: DemoTrip, enabled = true) {
+export function useTripActivities(trip: DemoTrip, persistInSession = true) {
   const key = `wayfinder:itinerary:${trip.id}`;
   const [activities, setActivities] = useState(trip.activities);
   const [storageMessage, setStorageMessage] = useState("");
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!persistInSession) return;
     try {
       const stored = window.sessionStorage.getItem(key);
       if (stored) {
@@ -40,14 +40,11 @@ export function useTripActivities(trip: DemoTrip, enabled = true) {
         "This browser could not read local itinerary changes. The sample itinerary is shown instead.",
       );
     }
-  }, [enabled, key, trip.activities]);
+  }, [persistInSession, key, trip.activities]);
 
   function updateActivities(next: Activity[]) {
     setActivities(next);
-    if (!enabled) {
-      setStorageMessage("The demo itinerary is not ready to edit yet.");
-      return;
-    }
+    if (!persistInSession) return;
     try {
       window.sessionStorage.setItem(key, JSON.stringify(next));
       setStorageMessage("Changes are saved for this browser tab only.");

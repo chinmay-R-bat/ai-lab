@@ -1,7 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { TripBuilder } from "@/features/trip-builder/trip-builder";
 import { getDestination } from "@/data/demo";
+import { getAppMode, getSupabasePublicConfig } from "@/lib/config/app-mode";
+import { createSupabaseServerClient, getAuthenticatedUser } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Plan a trip",
@@ -27,6 +30,11 @@ export default function NewTripPage({
 async function NewTripContent({
   searchParams,
 }: Pick<PageProps<"/plan/new">, "searchParams">) {
+  if (getAppMode() === "supabase" && getSupabasePublicConfig()) {
+    const client = await createSupabaseServerClient();
+    const user = await getAuthenticatedUser(client);
+    if (!user) redirect("/auth/sign-in?next=%2Fplan%2Fnew");
+  }
   const { destination, days, destinationName, latitude, longitude, timezone } = await searchParams;
   const firstDestination = Array.isArray(destination) ? destination[0] : destination;
   const initialDays = Array.isArray(days) ? days[0] : days;

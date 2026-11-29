@@ -6,6 +6,8 @@ import { Compass, Menu, X } from "lucide-react";
 import { Suspense, useState } from "react";
 import { cn } from "@/lib/cn";
 import { ButtonLink } from "@/components/ui/button";
+import { AccountMenu } from "@/features/auth/account-menu";
+import type { AppMode } from "@/lib/config/app-mode";
 
 const links = [
   { href: "/discover", label: "Discover" },
@@ -14,7 +16,15 @@ const links = [
   { href: "/trips", label: "My trips" },
 ];
 
-export function SiteHeader() {
+export function SiteHeader({
+  mode = "demo",
+  userEmail = null,
+  cloudConfigured = false,
+}: {
+  mode?: AppMode;
+  userEmail?: string | null;
+  cloudConfigured?: boolean;
+}) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
@@ -31,7 +41,7 @@ export function SiteHeader() {
         </Link>
 
         <Suspense fallback={<DesktopNavigationFallback />}>
-          <DesktopNavigation />
+          <DesktopNavigation mode={mode} userEmail={userEmail} cloudConfigured={cloudConfigured} />
         </Suspense>
 
         <button
@@ -63,6 +73,20 @@ export function SiteHeader() {
                 {link.label}
               </Link>
             ))}
+            {mode === "supabase" ? (
+              userEmail ? (
+                <>
+                  <Link href="/settings" className="flex min-h-12 items-center rounded-lg px-3 text-sm font-medium hover:bg-surface-muted">
+                    Account settings
+                  </Link>
+                  <AccountMenu email={userEmail} cloudConfigured={cloudConfigured} mobile />
+                </>
+              ) : (
+                <Link href="/auth/sign-in" className="flex min-h-12 items-center rounded-lg px-3 text-sm font-semibold text-primary hover:bg-surface-muted">
+                  Sign in to Wayfinder
+                </Link>
+              )
+            ) : null}
             <ButtonLink
               href="/plan/new"
               className="mt-2"
@@ -77,7 +101,15 @@ export function SiteHeader() {
   );
 }
 
-function DesktopNavigation() {
+function DesktopNavigation({
+  mode,
+  userEmail,
+  cloudConfigured,
+}: {
+  mode: AppMode;
+  userEmail: string | null;
+  cloudConfigured: boolean;
+}) {
   const pathname = usePathname();
 
   return (
@@ -102,6 +134,15 @@ function DesktopNavigation() {
           </Link>
         );
       })}
+      {mode === "supabase" ? (
+        userEmail ? (
+          <AccountMenu email={userEmail} cloudConfigured={cloudConfigured} />
+        ) : (
+          <ButtonLink href="/auth/sign-in" variant="outline" className="ml-1">
+            Sign in
+          </ButtonLink>
+        )
+      ) : null}
       <ButtonLink href="/plan/new" className="ml-2">
         Start planning
       </ButtonLink>

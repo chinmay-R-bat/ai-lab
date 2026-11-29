@@ -16,7 +16,7 @@
 | Capability | Selected provider/candidate | Key required? | MVP position | Caveat |
 |---|---|---:|---|---|
 | AI gateway | OpenRouter | Yes (`OPENROUTER_API_KEY`) | Phase 5B gated server-side integration; mock remains default | Free router aliases may change downstream models/providers. Exact model review is required before live use. |
-| AI model | `openrouter/free` initially; specific model slug may be configured later | Via OpenRouter key | Initial no-model-cost experiment | Router selects from currently available free models; output quality, context size, structured-output/tool support and latency can vary. Validate all output. |
+| AI model | An exact model slug chosen after review; no model is enabled by default | Via OpenRouter key | Live use remains explicitly gated; review price, capability, privacy terms and downstream provider first | Dynamic aliases such as `openrouter/free` can change the downstream model/provider and are rejected by the live adapter. Validate every response. |
 | Database/auth | Supabase | Project URL + publishable key | Intended persistence/auth | Free tier has quotas and inactive projects may pause; RLS must be configured. |
 | Map renderer | MapLibre GL JS | No | Recommended | Renderer only; separate style/tile data source required. |
 | Map style | OpenFreeMap Liberty | No | Default public prototype style | Public service terms and quotas must be rechecked; configurable with `NEXT_PUBLIC_MAP_STYLE_URL`. |
@@ -39,8 +39,6 @@
 - API reference and endpoints: https://openrouter.ai/docs/api-reference/overview
 - API authentication: https://openrouter.ai/docs/api_reference/authentication
 - Model catalogue: https://openrouter.ai/models
-- Free models catalogue: https://openrouter.ai/collections/free-models
-- Free Models Router: https://openrouter.ai/openrouter/free
 - Pricing: https://openrouter.ai/pricing
 - Rate limits: https://openrouter.ai/docs/api-reference/limits
 - Privacy policy: https://openrouter.ai/privacy/
@@ -119,20 +117,56 @@ No live request is made automatically on page load or by tests. Never log prompt
 ### Required to enable OpenRouter AI
 
 - An OpenRouter account and an API key stored locally as `OPENROUTER_API_KEY`.
-- A chosen model slug in `OPENROUTER_MODEL`; start with `openrouter/free` but verify current availability and capabilities.
+- An exact model slug in `OPENROUTER_MODEL`, selected only after reviewing current model capability, downstream provider, pricing and privacy terms. Do not use a dynamic alias as a substitute for this review.
 - Optional app-attribution values: `OPENROUTER_HTTP_REFERER` and `OPENROUTER_APP_TITLE`. For local use the referer can be `http://localhost:3000`; these are not secrets.
 
-No separate account or key from an underlying model provider is required for the OpenRouter integration. Do not buy credits as part of the current ₹0 plan.
+No separate account or key from an underlying model provider is required for the OpenRouter integration. Review current pricing and policy before selecting a model; no inference is required for local development or tests.
 
-### Required to enable signed-in persistence later
+### Required to enable signed-in persistence
 
 1. Create a Supabase account/project: https://database.new/ or https://supabase.com/dashboard.
 2. Provide the project URL.
 3. Provide the publishable key (the public client key; it is not a replacement for RLS).
-4. Apply the SQL migrations created by the project.
-5. Configure Auth email settings/provider in Supabase as needed.
+4. Configure Supabase Auth email/password sign-in and email delivery. For local development, allow `http://localhost:3000/auth/callback` and the password recovery redirect through that callback to `/auth/reset-password`.
+5. After local migration and RLS tests pass, explicitly approve the hosted migration before applying the committed SQL migration. This app does not apply hosted migrations automatically.
 
-Do not send a Supabase secret/service-role key in chat or commit it. It should only be added locally as a server environment secret if a documented server-only task truly requires it. Prefer user-scoped SSR clients and RLS.
+Set `APP_MODE=supabase`, `NEXT_PUBLIC_SUPABASE_URL`, and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` locally. Ordinary requests use the authenticated user's SSR client and RLS; this implementation does not require a secret/service-role key. Never paste a credential into chat or commit one.
+
+### Local Supabase CLI v3 workflow
+
+The versioned Supabase configuration and migrations live under `supabase/`. This project uses Supabase CLI v3; database commands target local resources by default, while hosted targets must be explicit. Check the installed CLI with `supabase --version` and inspect commands with `supabase <command> --help` before use. Create future migrations with `supabase migration new <name>` rather than hand-naming timestamped migration files.
+
+Run CLI commands from a directory with no application `.env.local`. Supabase CLI v3 may parse an ancestor `.env.local` even when `--workdir` is supplied. In PowerShell, from the repository root, make an isolated CLI working directory and link only the committed `supabase/` directory:
+
+```powershell
+$repoPath = (Get-Location).Path
+$cliWorkPath = Join-Path $env:TEMP 'wayfinder-supabase-cli'
+New-Item -ItemType Directory -Path $cliWorkPath -Force | Out-Null
+$supabaseLink = Join-Path $cliWorkPath 'supabase'
+if (-not (Test-Path $supabaseLink)) {
+  New-Item -ItemType Junction -Path $supabaseLink -Target (Join-Path $repoPath 'supabase') | Out-Null
+}
+Set-Location $cliWorkPath
+$supabaseCli = Join-Path $repoPath 'node_modules/.bin/supabase.cmd'
+& $supabaseCli --version
+$startOutput = & $supabaseCli start 2>&1
+$startExitCode = $LASTEXITCODE
+$startOutput | ForEach-Object {
+  $line = $_.ToString()
+  if ($line -match 'PUBLISHABLE_KEY|SECRET_KEY|JWT_SECRET|ANON_KEY|SERVICE_ROLE_KEY|S3_PROTOCOL_ACCESS_KEY') {
+    '[local Supabase credentials suppressed]'
+  } else {
+    $line
+  }
+}
+if ($startExitCode -ne 0) { throw 'Local Supabase failed to start; credential-bearing CLI output was suppressed.' }
+& $supabaseCli test db
+& $supabaseCli stop
+```
+
+`supabase test db` targets local by default. `supabase db push` also targets local unless `--remote` is specified. Do not use `--remote` during local verification. After explicit human approval and confirmation of the project reference, the hosted migration command from the same isolated directory is `& $supabaseCli db push --remote=PROJECT_REF` (replace `PROJECT_REF` with the approved project reference). It is not run as part of this implementation.
+
+Manual Auth check: create an account, follow the verification email back to `/auth/callback`, sign in, request password recovery, complete the reset link, then confirm My Trips and Settings require a verified authenticated session. Test sharing in a signed-out browser context and confirm expiry/revocation yields an unavailable link.
 
 ### Optional map-style provider
 
@@ -151,11 +185,11 @@ This service remains subject to its current terms and limits and should not be t
 
 See root `.env.example`. The app must safely default to mock providers. Expected values:
 
-- `APP_MODE=demo|connected`
+- `APP_MODE=demo|supabase` (defaults to `demo`)
 - `AI_PROVIDER=mock|openrouter`
 - `OPENROUTER_LIVE_ENABLED=false|true`, `OPENROUTER_POLICY_REVIEWED=false|true`
 - `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_BASE_URL`, optional `OPENROUTER_HTTP_REFERER`, `OPENROUTER_APP_TITLE`
-- `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+- `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (the publishable key is not a secret)
 - `GEOCODING_PROVIDER=mock|openmeteo`
 - `OPENMETEO_GEOCODING_BASE_URL=https://geocoding-api.open-meteo.com/v1`
 - `PLACES_PROVIDER=mock|overpass`
@@ -169,7 +203,7 @@ See root `.env.example`. The app must safely default to mock providers. Expected
 - `FRANKFURTER_BASE_URL=https://api.frankfurter.dev/v2`
 - `NEXT_PUBLIC_MAP_STYLE_URL`
 
-Do not expose `OPENROUTER_API_KEY` or `SUPABASE_SECRET_KEY` using a `NEXT_PUBLIC_` prefix.
+Never put `OPENROUTER_API_KEY` or a Supabase secret/service-role key in a `NEXT_PUBLIC_` variable. This implementation does not use a Supabase secret/service-role key for ordinary user operations.
 
 ## 7. Provider integration requirements
 

@@ -87,29 +87,27 @@ Tasks:
 - Keep provider/model metadata visible where available and label deterministic fallbacks separately from mock/live AI.
 - Keep assistant changes in the existing structured patch allowlist with preview, approval and revalidation.
 
-Exit criteria: mock mode works offline; mocked-HTTP tests prove OpenRouter request construction and validation; live use is impossible without every gate; local mock itinerary and proposal journeys are manually verified. Live-provider quality must be checked manually before relying on live AI and remains pending until a live check is explicitly authorized. Phase 6 remains separate.
+Exit criteria: mock mode works offline; mocked-HTTP tests prove OpenRouter request construction and validation; live use is impossible without every gate; local mock itinerary and proposal journeys are manually verified. Live-provider quality must be checked manually before relying on live AI and remains pending until a live check is explicitly authorized.
 
-## Phase 6 — Persistence and authentication
+## Phase 6 — Supabase integration
+
+Implementation status: **implemented in the existing application and versioned locally**. This includes App Router auth screens and SSR cookie refresh, profiles, user-owned trips and child projections, atomic snapshot/revision writes, RLS, async local/cloud repositories, local trip import, and read-only capability sharing. `APP_MODE=demo` remains the default. No remote project has been migrated.
+
+Verification status: automated application checks and local Supabase pgTAP checks are recorded in `docs/13_KNOWN_ISSUES_AND_VERIFICATION_LOG.md`. Live email delivery and remote RLS behavior require a configured Supabase project and manual verification. Remote migration application requires separate human approval.
+
+Remaining setup/verification:
+- Configure only `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `APP_MODE=supabase` in the local runtime environment.
+- Configure email/password provider and local callback URLs in Supabase Auth.
+- Review the migration and local policy-test evidence, then obtain explicit approval before `supabase db push --remote`.
+- Verify signup/email verification/recovery, two-user isolation, import recovery, and share expiry/revocation against the actual project.
+
+## Phase 7 — Export (deferred)
 
 Tasks:
-- Create Supabase project manually when ready.
-- Add SQL migrations, indexes, constraints and RLS policies.
-- Implement Supabase SSR auth.
-- Implement Supabase repository using user-scoped server clients.
-- Persist trips, days, items, transport legs, budget items and revisions.
-- Keep demo repository usable when Supabase values are absent.
+- Refine print layout and print CSS for itinerary PDF.
+- Verify pagination and provenance/estimate notes across representative trips.
 
-Exit criteria: two users cannot access each other's trips; refresh/reopen preserves owned trips; RLS tests/policy review completed.
-
-## Phase 7 — Export and sharing
-
-Tasks:
-- Create print layout and print CSS for itinerary PDF.
-- Create share-link token creation, hash storage, expiry and revocation.
-- Build read-only shared page with allow-listed fields.
-- Test revoked, expired and invalid tokens.
-
-Exit criteria: PDF is readable, paginated and includes source/estimate notes; share page exposes no private fields.
+Exit criteria: PDF is readable, paginated and includes source/estimate notes.
 
 ## Phase 8 — Quality, accessibility and polish
 

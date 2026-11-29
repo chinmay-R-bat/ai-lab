@@ -60,6 +60,6 @@ OpenRouter is the chosen AI gateway. Keep `AI_PROVIDER=mock` for the local demo.
 - Phases 0–5A: implemented; Phase 5B implementation is present.
 - Phase 5B verification (2026-11-29): focused AI tests, full tests, lint, typecheck and production build passed. The mock itinerary and assistant proposal workflow was checked in a local browser; no live OpenRouter request was made. See `docs/09_IMPLEMENTATION_ROADMAP.md` and `docs/13_KNOWN_ISSUES_AND_VERIFICATION_LOG.md` for evidence and remaining gates.
 - Phase 4 browser/provider issues: still open as recorded in the verification log.
-- Supabase / Phase 6: not started.
+- Phase 6 Supabase integration: implemented locally with demo mode as the default. Local PostgreSQL/RLS checks and live Supabase project setup are tracked separately in the verification log; no remote migration has been applied.
 - Deployment: intentionally deferred.
 - Brand name: provisional “Wayfinder”; may be renamed before visual polish.

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { z } from "zod";
 import { Check, Settings2 } from "lucide-react";
 import { WorkspaceLayout } from "@/components/layout/workspace-layout";
 import { SectionHeading } from "@/components/shared/section-heading";
@@ -10,6 +11,7 @@ import {
   saveLocalPreferences,
   type LocalPreferences,
 } from "@/data/local-preferences";
+import type { AppMode } from "@/lib/config/app-mode";
 
 const defaults: LocalPreferences = {
   currency: "INR",
@@ -17,26 +19,75 @@ const defaults: LocalPreferences = {
   travellers: 2,
 };
 
-export function LocalSettings() {
+const cloudProfileSchema = z.object({
+  profile: z.object({
+    preferred_currency: z.enum(["INR", "USD", "EUR", "GBP"]).nullable(),
+    default_travel_pace: z.enum(["relaxed", "balanced", "packed"]).nullable(),
+    default_traveller_count: z.number().int().min(1).max(20).nullable(),
+  }),
+});
+
+export function LocalSettings({ mode = "demo" }: { mode?: AppMode }) {
   const [preferences, setPreferences] = useState(defaults);
   const [isReady, setIsReady] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
-    try {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Read browser storage only after hydration to avoid mismatching server markup.
+    let cancelled = false;
+    async function load() {
+      if (mode === "supabase") {
+        try {
+          const response = await fetch("/api/profile", { cache: "no-store" });
+          const body: unknown = await response.json().catch(() => null);
+          if (!response.ok) throw new Error("Account preferences could not be loaded.");
+          const profile = cloudProfileSchema.parse(body).profile;
+          let local = defaults;
+          let localPreferencesSaved = false;
+          try {
+            localPreferencesSaved = window.localStorage.getItem("wayfinder:preferences") !== null;
+            if (localPreferencesSaved) local = readLocalPreferences();
+          } catch {
+            setError("Saved browser preferences could not be read. Your account values remain available.");
+          }
+          const hasLocalPreferences =
+            profile.preferred_currency === null ||
+            profile.default_travel_pace === null ||
+            profile.default_traveller_count === null;
+          if (hasLocalPreferences && localPreferencesSaved) {
+            const merged = await fetch("/api/profile", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ preferences: local, onlyIfEmpty: true }),
+            });
+            if (!merged.ok) throw new Error("Local preferences could not be merged.");
+          }
+          if (cancelled) return;
+          setPreferences({
+            currency: profile.preferred_currency ?? local.currency,
+            pace: profile.default_travel_pace ?? local.pace,
+            travellers: profile.default_traveller_count ?? local.travellers,
+          });
+        } catch {
+          if (!cancelled) setError("Account preferences could not be loaded. Check the cloud connection and retry.");
+        } finally {
+          if (!cancelled) setIsReady(true);
+        }
+        return;
+      }
+      try {
       setPreferences(readLocalPreferences());
-    } catch {
-      setError(
-        "Saved preferences could not be loaded. Defaults are shown until you save them.",
-      );
-    } finally {
-      setIsReady(true);
+      } catch {
+        setError("Saved preferences could not be loaded. Defaults are shown until you save them.");
+      } finally {
+        setIsReady(true);
+      }
     }
-  }, []);
+    void load();
+    return () => { cancelled = true; };
+  }, [mode]);
 
-  function save() {
+  async function save() {
     setNotice("");
     if (
       !Number.isInteger(preferences.travellers) ||
@@ -44,6 +95,21 @@ export function LocalSettings() {
       preferences.travellers > 20
     ) {
       setError("Choose between 1 and 20 travellers.");
+      return;
+    }
+    if (mode === "supabase") {
+      try {
+        const response = await fetch("/api/profile", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ preferences }),
+        });
+        if (!response.ok) throw new Error("Account preferences could not be saved.");
+        setError("");
+        setNotice("Preferences saved to your Wayfinder account.");
+      } catch {
+        setError("Account preferences could not be saved. Your last saved settings remain unchanged.");
+      }
       return;
     }
     try {
@@ -62,7 +128,7 @@ export function LocalSettings() {
           headingLevel="h1"
           eyebrow="Small things, your way"
           title="Settings"
-          description="Choose a few defaults for the local demo. They are saved on this device only."
+          description={mode === "supabase" ? "Choose your account defaults for future trip planning." : "Choose a few defaults for the local demo. They are saved on this device only."}
         />
 
         <section className="mt-7 max-w-2xl rounded-2xl border border-border bg-surface p-5 sm:p-7">
@@ -71,8 +137,7 @@ export function LocalSettings() {
             <div>
               <h2 className="font-serif text-2xl">Planning preferences</h2>
               <p className="mt-2 text-sm leading-6 text-text-muted">
-                These are local defaults only. They do not update previously
-                created trips or change how illustrative estimates are calculated.
+                {mode === "supabase" ? "These account defaults apply to future planning requests. They do not change existing trips or turn illustrative estimates into verified prices." : "These are local defaults only. They do not update previously created trips or change how illustrative estimates are calculated."}
               </p>
             </div>
           </div>
@@ -150,14 +215,10 @@ export function LocalSettings() {
           </Button>
         </section>
 
-        <section className="mt-5 max-w-2xl rounded-2xl bg-surface-muted p-5">
+        {mode === "demo" ? <section className="mt-5 max-w-2xl rounded-2xl bg-surface-muted p-5">
           <h2 className="font-semibold">Privacy in this demo</h2>
-          <p className="mt-2 text-sm leading-6 text-text-muted">
-            There is no sign-in, cloud sync, analytics, AI provider, or external
-            travel data connection. Browser-local content can be cleared with
-            your browser&apos;s site data controls.
-          </p>
-        </section>
+          <p className="mt-2 text-sm leading-6 text-text-muted">There is no sign-in, cloud sync, analytics, AI provider, or external travel data connection. Browser-local content can be cleared with your browser&apos;s site data controls.</p>
+        </section> : null}
       </main>
     </WorkspaceLayout>
   );

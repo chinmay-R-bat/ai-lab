@@ -52,7 +52,7 @@ The MVP is complete when a user can:
 
 ## 5. AI provider decision
 
-OpenRouter is the selected LLM gateway. It provides one OpenAI-compatible API endpoint for multiple model providers. Keep the model configurable (`OPENROUTER_MODEL`) and keep the key server-side (`OPENROUTER_API_KEY`). Use `openrouter/free` as the initial zero-model-cost option during experiments, subject to its current availability, model capability and account rate limits. This does not remove the need for schema validation or privacy review. Default `AI_PROVIDER=mock`. Live use also requires explicit enablement, current disclosure acknowledgement, downstream provider/model policy review, a valid server-side key and an enabled application feature. See `docs/07_API_AND_RESOURCE_REGISTER.md`.
+OpenRouter is the selected LLM gateway. Keep the model configurable (`OPENROUTER_MODEL`) and the key server-side (`OPENROUTER_API_KEY`). Set an exact model slug only after reviewing the model's capabilities and downstream provider policy; dynamic `openrouter/free` and `openrouter/auto` aliases are not eligible for live use. Default `AI_PROVIDER=mock`. Live use also requires explicit enablement, current disclosure acknowledgement, downstream provider/model policy review, a valid server-side key and an enabled application feature. See `docs/07_API_AND_RESOURCE_REGISTER.md`.
 
 ## 6. Key architecture decision
 

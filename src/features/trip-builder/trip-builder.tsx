@@ -20,7 +20,7 @@ import { WhereWhenStep } from "@/features/trip-builder/steps/where-when-step";
 import { mockDestinations } from "@/data/catalog";
 import { readLocalDemoState, saveLocalDemoState } from "@/data/local-demo";
 import { normalizeTripRequest } from "@/services/planning-service";
-import { LocalTripRepository } from "@/repositories/trip-repository";
+import { createTripRepositoryClient } from "@/repositories/trip-repository-client";
 import { structuredTripToDemoTrip } from "@/services/trip-presenter";
 import type { CatalogDestination } from "@/data/catalog";
 import type { CitySearchResult } from "@/components/forms/city-search";
@@ -257,8 +257,11 @@ export function TripBuilder({
         ItineraryProposalResponseSchema,
       );
       const structured = proposal.data.trip;
+      const saved = await createTripRepositoryClient().save(structured, {
+        changeMetadata: { action: "generated" },
+      });
       window.sessionStorage.setItem(
-        `wayfinder:ai-itinerary-summary:${structured.id}`,
+        `wayfinder:ai-itinerary-summary:${saved.id}`,
         JSON.stringify({
           provider: proposal.provider,
           model: proposal.model,
@@ -270,19 +273,20 @@ export function TripBuilder({
           ...(proposal.fallbackFrom ? { fallbackFrom: proposal.fallbackFrom } : {}),
         }),
       );
-      new LocalTripRepository().save(structured);
-      const localTrip = structuredTripToDemoTrip(structured);
-      const localState = readLocalDemoState();
-      saveLocalDemoState({
-        ...localState,
-        addedTrips: [
-          localTrip,
-          ...localState.addedTrips.filter((trip) => trip.id !== localTrip.id),
-        ],
-      });
+      if (document.documentElement.dataset.appMode !== "supabase") {
+        const localTrip = structuredTripToDemoTrip(saved);
+        const localState = readLocalDemoState();
+        saveLocalDemoState({
+          ...localState,
+          addedTrips: [
+            localTrip,
+            ...localState.addedTrips.filter((trip) => trip.id !== localTrip.id),
+          ],
+        });
+      }
 
       window.setTimeout(
-        () => router.push(`/trips/${structured.id}?newTrip=1`),
+        () => router.push(`/trips/${saved.id}?newTrip=1`),
         250,
       );
     } catch (error) {

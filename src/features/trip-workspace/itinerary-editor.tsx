@@ -61,11 +61,13 @@ export function ItineraryEditor({
   onChange,
   transportLegs,
   destinationId,
+  disabled = false,
 }: {
   activities: Activity[];
   onChange: (activities: Activity[]) => void;
   transportLegs?: TransportLeg[];
   destinationId?: string;
+  disabled?: boolean;
 }) {
   const [removed, setRemoved] = useState<{ activity: Activity; index: number } | null>(
     null,
@@ -145,7 +147,7 @@ export function ItineraryEditor({
   }
 
   return (
-    <section aria-labelledby="itinerary-heading">
+    <section aria-labelledby="itinerary-heading" aria-busy={disabled}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 id="itinerary-heading" className="font-serif text-2xl">
@@ -163,7 +165,7 @@ export function ItineraryEditor({
           <p className="text-sm font-semibold">Day 1</p>
           <p className="mt-1 text-xs text-text-muted">Flexible timing · local time not resolved</p>
         </div>
-        <Button type="button" variant="outline" onClick={addActivity}>
+        <Button type="button" variant="outline" disabled={disabled} onClick={addActivity}>
           <Plus aria-hidden="true" className="size-4" />
           Add a stop
         </Button>
@@ -218,7 +220,7 @@ export function ItineraryEditor({
                 <button
                   type="button"
                   aria-label={`Move ${activity.title} up`}
-                  disabled={index === 0}
+                  disabled={disabled || index === 0}
                   onClick={() => moveActivity(index, -1)}
                   className="inline-flex size-10 items-center justify-center rounded-lg border border-border text-text-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -227,7 +229,7 @@ export function ItineraryEditor({
                 <button
                   type="button"
                   aria-label={`Move ${activity.title} down`}
-                  disabled={index === activities.length - 1}
+                  disabled={disabled || index === activities.length - 1}
                   onClick={() => moveActivity(index, 1)}
                   className="inline-flex size-10 items-center justify-center rounded-lg border border-border text-text-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -236,6 +238,7 @@ export function ItineraryEditor({
                 <button
                   type="button"
                   aria-label={`Shorten ${activity.title} by 15 minutes`}
+                  disabled={disabled}
                   onClick={() => changeDuration(index, -15)}
                   className="inline-flex size-10 items-center justify-center rounded-lg border border-border text-text-muted hover:text-primary"
                 >
@@ -244,6 +247,7 @@ export function ItineraryEditor({
                 <button
                   type="button"
                   aria-label={`Extend ${activity.title} by 15 minutes`}
+                  disabled={disabled}
                   onClick={() => changeDuration(index, 15)}
                   className="inline-flex size-10 items-center justify-center rounded-lg border border-border text-text-muted hover:text-primary"
                 >
@@ -252,6 +256,7 @@ export function ItineraryEditor({
                 <button
                   type="button"
                   aria-label={`Remove ${activity.title}`}
+                  disabled={disabled}
                   onClick={() => removeActivity(index)}
                   className="inline-flex min-h-10 items-center justify-center rounded-lg px-2 text-xs font-semibold text-danger hover:bg-danger/5"
                 >
@@ -260,6 +265,7 @@ export function ItineraryEditor({
                 <button
                   type="button"
                   aria-label={`Replace ${activity.title}`}
+                  disabled={disabled}
                   onClick={() => replaceActivity(index)}
                   className="inline-flex min-h-10 items-center justify-center rounded-lg px-2 text-xs font-semibold text-primary hover:bg-primary/5"
                 >
@@ -276,7 +282,7 @@ export function ItineraryEditor({
           <p className="mt-2 text-sm text-text-muted">
             Add an optional demo activity when you are ready.
           </p>
-          <Button type="button" variant="outline" className="mt-4" onClick={addActivity}>
+          <Button type="button" variant="outline" disabled={disabled} className="mt-4" onClick={addActivity}>
             <Plus aria-hidden="true" className="size-4" />
             Add a sample stop
           </Button>
@@ -288,7 +294,7 @@ export function ItineraryEditor({
           <p className="text-sm text-text-muted">
             Removed <span className="font-semibold text-foreground">{removed.activity.title}</span>
           </p>
-          <Button type="button" variant="quiet" onClick={undoRemove}>
+          <Button type="button" variant="quiet" disabled={disabled} onClick={undoRemove}>
             <Undo2 aria-hidden="true" className="size-4" />
             Undo
           </Button>

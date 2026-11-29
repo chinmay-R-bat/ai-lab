@@ -31,7 +31,8 @@ import { readLocalDemoState, saveLocalDemoState } from "@/data/local-demo";
 import { useTripActivities } from "@/features/trip-workspace/use-trip-activities";
 import type { ItineraryPatchOperation } from "@/domain/planning/patches";
 import type { StructuredTripDraft } from "@/services/planning-service";
-import { LocalTripRepository } from "@/repositories/trip-repository";
+import { createTripRepositoryClient } from "@/repositories/trip-repository-client";
+import type { AppMode } from "@/lib/config/app-mode";
 import { structuredTripToDemoTrip } from "@/services/trip-presenter";
 
 type Message = {
@@ -126,15 +127,17 @@ function isDemoTrip(value: unknown): value is DemoTrip {
 function AssistantConversation({
   trip,
   liveAIRequested,
+  mode,
 }: {
   trip: DemoTrip;
   liveAIRequested: boolean;
+  mode: AppMode;
 }) {
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "welcome",
       role: "assistant",
-      text: `I’m looking at your local ${trip.title} sample. Ask for an idea — I won’t change anything unless you approve a demo proposal.`,
+      text: `I’m looking at your ${mode === "supabase" ? "account" : "local demo"} trip, ${trip.title}. Ask for an idea — I won’t change anything unless you approve a proposal.`,
     },
   ]);
   const [input, setInput] = useState("");
@@ -145,7 +148,7 @@ function AssistantConversation({
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [notice, setNotice] = useState("");
   const { activities, updateActivities, storageMessage } =
-    useTripActivities(trip);
+    useTripActivities(trip, mode === "demo");
 
   async function submitPrompt(value: string) {
     const text = value.trim();
@@ -176,7 +179,7 @@ function AssistantConversation({
       );
       let responseText = answer.data.message;
       const currentTrip = answer.data.proposalAvailable
-        ? new LocalTripRepository().get(trip.id)
+        ? await createTripRepositoryClient(mode).get(trip.id)
         : null;
       if (answer.data.proposalAvailable) {
         if (!currentTrip) {
@@ -232,7 +235,8 @@ function AssistantConversation({
     setError("");
     setIsApplying(true);
     try {
-      const currentTrip = new LocalTripRepository().get(trip.id);
+      const repository = createTripRepositoryClient(mode);
+      const currentTrip = await repository.get(trip.id);
       if (!currentTrip) {
         throw new Error("This trip no longer has structured data. The proposal was not applied.");
       }
@@ -244,11 +248,18 @@ function AssistantConversation({
         },
         AssistantApplyResponseSchema,
       );
-      const repository = new LocalTripRepository();
-      repository.save(result.data.trip);
+      await repository.save(result.data.trip, {
+        expectedUpdatedAt: currentTrip.updatedAt,
+        changeMetadata: { action: "assistant_apply" },
+      });
       const updatedDemoTrip = structuredTripToDemoTrip(result.data.trip);
       updateActivities(updatedDemoTrip.activities);
       try {
+        if (mode === "supabase") {
+          setNotice("The proposal passed schedule, routing, budget and feasibility checks and was saved to your account.");
+          setProposal(null);
+          return;
+        }
         const localState = readLocalDemoState();
         saveLocalDemoState({
           ...localState,
@@ -474,33 +485,37 @@ function AssistantConversation({
 export function TripAssistant({
   initialTrip,
   tripId,
+  mode,
+  unavailableMessage = "",
 }: {
   initialTrip: DemoTrip | null;
+  initialStructuredTrip: StructuredTripDraft | null;
   tripId: string;
+  mode: AppMode;
+  unavailableMessage?: string;
 }) {
   const [trip, setTrip] = useState<DemoTrip | null>(initialTrip);
-  const [isLoading, setIsLoading] = useState(!initialTrip);
-  const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(!initialTrip && !unavailableMessage && mode === "demo");
+  const [error, setError] = useState(unavailableMessage);
   const [liveAIRequested, setLiveAIRequested] = useState(false);
 
   useEffect(() => {
     if (initialTrip) return;
-
-    try {
+    if (mode === "supabase") return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
       const local = readLocalDemoState();
       const candidate = local.addedTrips.find((item) => item.id === tripId);
-      if (candidate && isDemoTrip(candidate)) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- Browser-only trip data is hydrated after the server-rendered loading state.
-        setTrip(candidate);
-      } else {
-        setError("This trip is not available in the local demo collection.");
-      }
-    } catch {
-      setError("Local trip data could not be read from this browser.");
-    } finally {
-      setIsLoading(false);
-    }
-  }, [initialTrip, tripId]);
+      if (candidate && isDemoTrip(candidate)) setTrip(candidate);
+      else setError("This trip is not available in the local demo collection.");
+    }).catch(() => {
+      if (!cancelled) setError("Local trip data could not be read from this browser.");
+    }).finally(() => {
+      if (!cancelled) setIsLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [initialTrip, mode, tripId, unavailableMessage]);
 
   if (trip) {
     const destination = getDestination(trip.destinationId);
@@ -532,6 +547,7 @@ export function TripAssistant({
               trip={trip}
               liveAIRequested={liveAIRequested}
               onLiveAIChange={setLiveAIRequested}
+              mode={mode}
             />
           </div>
 
@@ -539,7 +555,7 @@ export function TripAssistant({
             <h2 className="font-serif text-xl">The context</h2>
             <p className="text-sm font-semibold">{trip.title}</p>
             <p className="text-sm text-text-muted">{trip.dateLabel}</p>
-            <DemoNote>Sample details</DemoNote>
+            {mode === "demo" ? <DemoNote>Sample details</DemoNote> : null}
             <Link
               href={`/trips/${trip.id}?view=itinerary`}
               className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary hover:text-primary-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
@@ -577,10 +593,12 @@ function TripAssistantContent({
   trip,
   liveAIRequested,
   onLiveAIChange,
+  mode,
 }: {
   trip: DemoTrip;
   liveAIRequested: boolean;
   onLiveAIChange: (requested: boolean) => void;
+  mode: AppMode;
 }) {
   return (
     <>
@@ -589,7 +607,7 @@ function TripAssistantContent({
         <p className="text-sm leading-6 text-text-muted">
           {liveAIRequested
             ? "OpenRouter is selected for requests you submit. Server-side gates, consent, key, model and policy settings are checked before any inference. Change proposals remain previews until validated and applied."
-            : "The server returns clearly labelled mock AI responses. No OpenRouter inference or current travel data is used. Change proposals are validated against structured local trips before saving."}
+            : `The server returns clearly labelled mock AI responses. No OpenRouter inference or current travel data is used. Change proposals are validated against structured ${mode === "supabase" ? "account" : "local"} trips before saving.`}
         </p>
       </div>
       <div className="mb-4">
@@ -602,6 +620,7 @@ function TripAssistantContent({
         key={`${trip.id}:${trip.title}`}
         trip={trip}
         liveAIRequested={liveAIRequested}
+          mode={mode}
       />
     </>
   );

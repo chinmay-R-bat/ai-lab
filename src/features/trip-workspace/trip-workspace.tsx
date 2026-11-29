@@ -25,7 +25,9 @@ import { ItineraryEditor } from "@/features/trip-workspace/itinerary-editor";
 import { MapFallback } from "@/features/trip-workspace/map-fallback";
 import { TripOverview } from "@/features/trip-workspace/trip-overview";
 import { useTripActivities } from "@/features/trip-workspace/use-trip-activities";
-import { LocalTripRepository } from "@/repositories/trip-repository";
+import { createTripRepositoryClient } from "@/repositories/trip-repository-client";
+import type { AppMode } from "@/lib/config/app-mode";
+import { CloudShareControls } from "@/features/trips/cloud-share-controls";
 import type { StructuredTripDraft } from "@/services/planning-service";
 import { revalidateStructuredTrip } from "@/services/planning-service";
 import {
@@ -85,10 +87,14 @@ function validView(view: string | undefined): TripView {
 
 function TripContent({
   trip,
+  initialStructuredTrip,
+  mode,
   newTrip,
   initialView,
 }: {
   trip: DemoTrip;
+  initialStructuredTrip: StructuredTripDraft | null;
+  mode: AppMode;
   newTrip: boolean;
   initialView: string | undefined;
 }) {
@@ -96,7 +102,9 @@ function TripContent({
   const [request, setRequest] = useState<TripRequestContext | null>(null);
   const [requestMessage, setRequestMessage] = useState("");
   const [shareMessage, setShareMessage] = useState("");
-  const [structuredTrip, setStructuredTrip] = useState<StructuredTripDraft | null>(null);
+  const [structuredTrip, setStructuredTrip] = useState<StructuredTripDraft | null>(initialStructuredTrip);
+  const [savingTrip, setSavingTrip] = useState(false);
+  const [cloudSaveMessage, setCloudSaveMessage] = useState("");
   const [aiProposalSummary, setAIProposalSummary] = useState<{
     provider: "mock" | "openrouter";
     model: string;
@@ -108,14 +116,19 @@ function TripContent({
   const [weatherMessage, setWeatherMessage] = useState("");
   const [currencyMessage, setCurrencyMessage] = useState("");
   const { activities, updateActivities, storageMessage } =
-    useTripActivities(trip);
+    useTripActivities(trip, mode === "demo");
 
   useEffect(() => {
-    const stored = new LocalTripRepository().get(trip.id);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Hydrate browser-local structured trip state after server rendering.
-    if (stored) setStructuredTrip(stored);
-    if (!newTrip) return;
-    try {
+    let cancelled = false;
+    if (initialStructuredTrip) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Keep the server-loaded cloud snapshot as the initial editable state.
+      setStructuredTrip(initialStructuredTrip);
+    } else if (mode === "demo") {
+      void createTripRepositoryClient("demo").get(trip.id).then((stored) => {
+        if (!cancelled && stored) setStructuredTrip(stored);
+      }).catch(() => undefined);
+    }
+    if (newTrip) try {
       const savedSummary = window.sessionStorage.getItem(
         `wayfinder:ai-itinerary-summary:${trip.id}`,
       );
@@ -154,7 +167,8 @@ function TripContent({
     } catch {
       setAIProposalSummaryMessage("The saved recommendation metadata could not be read; your itinerary remains available.");
     }
-  }, [newTrip, trip.id]);
+    return () => { cancelled = true; };
+  }, [initialStructuredTrip, mode, newTrip, trip.id]);
 
   useEffect(() => {
     const tripContext = structuredTrip;
@@ -244,8 +258,23 @@ function TripContent({
         costs: new MockCostEstimateProvider(),
       },
     );
-    new LocalTripRepository().save(revalidated);
-    setStructuredTrip(revalidated);
+    if (mode === "demo") {
+      void createTripRepositoryClient("demo").save(revalidated).then(setStructuredTrip).catch(() => {
+        setCloudSaveMessage("The itinerary is visible in this tab, but the local structured trip could not be saved.");
+      });
+      return;
+    }
+    setSavingTrip(true);
+    setCloudSaveMessage("");
+    void createTripRepositoryClient("supabase").save(revalidated, {
+      expectedUpdatedAt: structuredTrip.updatedAt,
+      changeMetadata: { action: "itinerary_edit" },
+    }).then((saved) => {
+      setStructuredTrip(saved);
+      setCloudSaveMessage("Itinerary and calculated totals saved to your account.");
+    }).catch((error: unknown) => {
+      setCloudSaveMessage(error instanceof Error ? error.message : "The itinerary could not be saved. Your last cloud version remains available.");
+    }).finally(() => setSavingTrip(false));
   }
 
   useEffect(() => {
@@ -355,7 +384,7 @@ function TripContent({
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone="warning">Demo itinerary</Badge>
+                    <Badge tone={mode === "supabase" ? "neutral" : "warning"}>{mode === "supabase" ? "Account itinerary" : "Demo itinerary"}</Badge>
                     <Badge tone="neutral">{trip.status}</Badge>
                   </div>
                   <h1 className="mt-2 text-balance font-serif text-3xl sm:text-4xl">
@@ -368,10 +397,10 @@ function TripContent({
               </div>
 
               <div className="flex flex-wrap gap-2 print:hidden">
-                <Button type="button" variant="outline" onClick={copyShareLink}>
+                {mode === "demo" ? <Button type="button" variant="outline" onClick={copyShareLink}>
                   <Share2 aria-hidden="true" className="size-4" />
-                  Share
-                </Button>
+                  Share preview
+                </Button> : null}
                 <Button type="button" variant="outline" onClick={printTrip}>
                   <Download aria-hidden="true" className="size-4" />
                   Print / PDF
@@ -436,6 +465,7 @@ function TripContent({
                 </Link>
               </div>
             ) : null}
+            {cloudSaveMessage ? <p role="status" className="mt-4 rounded-xl bg-surface-muted p-3 text-sm text-text-muted">{savingTrip ? "Saving the validated itinerary…" : cloudSaveMessage}</p> : null}
 
             <div className="mt-6 print:hidden">
               <nav aria-label="Trip sections" className="flex gap-2 overflow-x-auto pb-2">
@@ -477,6 +507,7 @@ function TripContent({
                     activities={activities}
                     transportLegs={structuredTrip?.transportLegs}
                     destinationId={structuredTrip?.destination.id ?? trip.destinationId}
+                    disabled={mode === "supabase" && savingTrip}
                     onChange={updateStructuredActivities}
                   />
                   {storageMessage ? (
@@ -484,6 +515,7 @@ function TripContent({
                       {storageMessage}
                     </p>
                   ) : null}
+                  {mode === "supabase" && cloudSaveMessage ? <p role="status" className="mt-4 rounded-xl bg-surface-muted p-3 text-sm text-text-muted">{savingTrip ? "Saving the validated itinerary…" : cloudSaveMessage}</p> : null}
                 </div>
               ) : null}
               {view === "map" ? (
@@ -510,7 +542,7 @@ function TripContent({
               <p className="text-xs font-semibold uppercase text-primary">Your next step</p>
               <h2 className="mt-2 font-serif text-2xl">Keep shaping it.</h2>
               <p className="mt-2 text-sm leading-6 text-text-muted">
-                Ask the local demo assistant for an idea, or move around your day.
+                {mode === "supabase" ? "Ask the trip assistant for an idea, or move around your day." : "Ask the local demo assistant for an idea, or move around your day."}
               </p>
             </div>
             <ButtonLink href={`/trips/${trip.id}/assistant`} className="w-full">
@@ -524,10 +556,11 @@ function TripContent({
             >
               Plan another trip
             </ButtonLink>
+            {mode === "supabase" ? <CloudShareControls tripId={trip.id} /> : null}
             <div className="border-t border-border pt-4">
-              <DemoNote>Sample details</DemoNote>
+              {mode === "demo" ? <DemoNote>Sample details</DemoNote> : null}
               <p className="mt-3 text-xs leading-5 text-text-muted">
-                Changes in the itinerary are kept only for this browser tab.
+                {mode === "supabase" ? "Account edits preserve your latest confirmed cloud version." : "Changes in the itinerary are kept only for this browser tab."}
                 Prices and visit information need independent checking.
               </p>
             </div>
@@ -544,51 +577,61 @@ function TripContent({
 
 export function TripWorkspace({
   initialTrip,
+  initialStructuredTrip,
   tripId,
   newTrip,
   initialView,
+  mode = "demo",
+  cloudError = "",
 }: {
   initialTrip: DemoTrip | null;
+  initialStructuredTrip: StructuredTripDraft | null;
   tripId: string;
   newTrip: boolean;
   initialView?: string;
+  mode?: AppMode;
+  cloudError?: string;
 }) {
   const [trip, setTrip] = useState<DemoTrip | null>(initialTrip);
-  const [storageError, setStorageError] = useState("");
-  const [loadingLocalTrip, setLoadingLocalTrip] = useState(!initialTrip);
+  const [storageError, setStorageError] = useState(cloudError);
+  const [loadingLocalTrip, setLoadingLocalTrip] = useState(!initialTrip && mode === "demo");
 
   useEffect(() => {
     if (initialTrip) return;
+    if (mode === "supabase") return;
 
-    try {
-      const structured = new LocalTripRepository().get(tripId);
-      if (structured) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- Hydrate browser-local trip data after server rendering.
-        setTrip(structuredTripToDemoTrip(structured));
-        setLoadingLocalTrip(false);
-        return;
+    let cancelled = false;
+    async function hydrateLocalTrip() {
+      try {
+        const structured = await createTripRepositoryClient("demo").get(tripId);
+        if (structured) {
+          if (!cancelled) setTrip(structuredTripToDemoTrip(structured));
+          return;
+        }
+        const local = readLocalDemoState();
+        const localTrip = local.addedTrips.find((item) => item.id === tripId);
+        if (localTrip && !cancelled) {
+          setTrip(localTrip);
+        } else if (!localTrip && !cancelled) {
+          setStorageError("This trip is not available in the local demo collection.");
+        }
+      } catch {
+        if (!cancelled) setStorageError("Local trip data could not be read. Check this browser's storage settings.");
+      } finally {
+        if (!cancelled) setLoadingLocalTrip(false);
       }
-      const local = readLocalDemoState();
-      const localTrip = local.addedTrips.find((item) => item.id === tripId);
-      if (localTrip) {
-        setTrip(localTrip);
-      } else {
-        setStorageError("This trip is not available in the local demo collection.");
-      }
-    } catch {
-      setStorageError(
-        "Local trip data could not be read. Check this browser's storage settings.",
-      );
-    } finally {
-      setLoadingLocalTrip(false);
     }
-  }, [initialTrip, tripId]);
+    void hydrateLocalTrip();
+    return () => { cancelled = true; };
+  }, [cloudError, initialTrip, mode, tripId]);
 
   if (trip) {
     return (
       <TripContent
         key={`${trip.id}:${initialView ?? "overview"}`}
         trip={trip}
+        initialStructuredTrip={initialStructuredTrip}
+        mode={mode}
         newTrip={newTrip}
         initialView={initialView}
       />
@@ -609,8 +652,8 @@ export function TripWorkspace({
   return (
     <WorkspaceLayout activePath="/trips">
       <EmptyState
-        title="This local trip is not available."
-        description={storageError || "Return to My Trips to choose a demo itinerary."}
+      title={mode === "supabase" ? "This account trip is unavailable." : "This local trip is not available."}
+      description={storageError || "Return to My Trips to choose an itinerary."}
         actionLabel="Go to My Trips"
         actionHref="/trips"
       />

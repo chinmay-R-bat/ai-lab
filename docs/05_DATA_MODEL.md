@@ -114,13 +114,11 @@ erDiagram
   TRIPS ||--o{ BUDGET_ITEMS : budgets
   TRIPS ||--o{ TRIP_REVISIONS : versions
   TRIPS ||--o{ SHARE_LINKS : shares
-  TRIPS ||--o{ ASSISTANT_MESSAGES : discusses
   TRIP_DAYS ||--o{ ITINERARY_ITEMS : schedules
-  ATTRACTIONS ||--o{ ITINERARY_ITEMS : references
   ITINERARY_ITEMS ||--o{ TRANSPORT_LEGS : connects
-  ATTRACTIONS ||--o{ SAVED_PLACES : saved
-  PROFILES ||--o{ SAVED_PLACES : owns
 ```
+
+This diagram reflects the Phase 6 tables in the committed migration. Attraction catalog records, saved places, and assistant conversation messages are not cloud tables in this migration; existing saved places remain browser-local and assistant conversation text is not persisted.
 
 ## 4. Supabase security and access rules
 
@@ -129,7 +127,7 @@ Enable RLS on every table containing user or trip data.
 - `profiles`: user can select/update only their own profile.
 - `trips`: owner can select/insert/update/delete only rows where `owner_id = auth.uid()`.
 - Child trip tables: permit access only when the related `trip_id` belongs to `auth.uid()`.
-- `share_links`: owner manages links; public share resolution must happen through a server endpoint that validates token hash, expiry and revocation, then returns an explicit safe projection. Do not create a broad anonymous SELECT policy on private trip tables.
+- `share_links`: owner manages links; public share resolution is limited to the fixed-search-path `resolve_trip_share` function, which validates expiry/revocation and returns only an explicit safe projection. Do not grant anonymous SELECT on private trip tables.
 - `attractions`: public read-only cached provider data may be accessible according to provider licensing; user-sourced private notes do not belong in this table.
 - Never rely solely on a hidden/disabled UI button for authorization.
 
@@ -142,8 +140,16 @@ Enable RLS on every table containing user or trip data.
 
 ## 6. Demo mode
 
-Provide seeded demo trips/places using static JSON fixtures. The demo repository should implement the same repository interfaces as Supabase. Seed fixtures must have `data_status: mock` and clearly synthetic costs. Do not mix demo fixture values with real provider data without marking each item.
+Provide seeded demo trips/places using static JSON fixtures. The `LocalTripRepository` and `SupabaseTripRepository` implement the asynchronous trip repository contract. Demo mode remains the default, uses local storage and is usable without credentials. Cloud mode keeps local structured trips intact during explicit imports. Seed fixtures must have `data_status: mock` and clearly synthetic costs.
 
 ## 7. Migrations and constraints
 
-Create schema/migrations from SQL or Supabase migrations; commit them. Include unique indexes, foreign keys, check constraints (positive durations/amounts where applicable), and indexes for `owner_id`, `trip_id`, `local_date`, `token_hash`. Never edit production schema manually without a migration file.
+Create schema/migrations with the Supabase CLI migration workflow and commit them. Include unique indexes, foreign keys, check constraints and indexes for ownership, parent references and token hashes. Never edit a remote schema manually without a migration file.
+
+## 8. Phase 6 persisted representation
+
+The migration `supabase/migrations/20261129142512_wayfinder_phase6.sql` creates `profiles`, `trips`, `trip_destinations`, `trip_days`, `itinerary_items`, `transport_legs`, `budget_items`, `trip_revisions`, and `share_links`. Each row is owner-scoped directly or through its trip parent.
+
+`trips.current_snapshot` and `trip_revisions.snapshot` store the complete Zod-validated `StructuredTripDraft`, so data not promoted to relational columns still survives cloud round trips. Relational child rows are synchronized atomically from the same snapshot through `save_trip_snapshot`. `legacy_local_id` plus a unique `(owner_id, legacy_local_id)` partial index makes browser imports retry-safe. The import UI validates and previews each complete structured trip, reports row-level outcomes and does not clear browser storage.
+
+The migration was generated through Supabase CLI v3's `migration new` workflow. CLI v3 database commands target local resources by default; use the migration runbook in `docs/07_API_AND_RESOURCE_REGISTER.md` and require explicit approval before any `--remote` command.

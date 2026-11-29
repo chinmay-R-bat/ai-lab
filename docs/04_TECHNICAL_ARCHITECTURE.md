@@ -118,10 +118,19 @@ Itinerary AI selects only opaque keys for supplied provider candidates and propo
 
 ### F. Persistence layer
 
-- Repository interfaces are consumed by services.
-- Supabase implementation uses user-scoped SSR clients and RLS.
-- Demo repository uses seeded/local data and is clearly labelled.
-- Do not rely on localStorage for production private trip storage. It can hold temporary form drafts/demo data only.
+- Trip features use an asynchronous repository contract. Demo mode selects `LocalTripRepository`; cloud mode calls server API routes backed by `SupabaseTripRepository` and the authenticated user's SSR client.
+- Server identity comes from Supabase `auth.getClaims()`; `getSession()` alone is not authorization. `src/proxy.ts` refreshes cookie sessions using `@supabase/ssr`; each protected route/page independently verifies the user and RLS remains the data boundary.
+- The `trips.current_snapshot` JSONB value is the complete validated `StructuredTripDraft`. Relational destination/day/item/leg/budget tables support querying and RLS; `trip_revisions` stores each validated snapshot. The snapshot is the round-trip compatibility source.
+- Demo mode uses seeded/local data and remains the default. Cloud mode never clears localStorage; structured local trips are previewed, validated and explicitly imported.
+- Cloud writes go through owner-scoped routes and the atomic `save_trip_snapshot` RPC. Expected timestamps detect stale writes. The planning engine remains independent of the selected storage provider.
+- `share_links` stores only a SHA-256 token hash. A single fixed-search-path `SECURITY DEFINER` resolver returns a restricted projection for an active token; it grants no general anonymous table access.
+
+### G. Authentication and runtime modes
+
+- `APP_MODE=demo` is the default and requires no Supabase values. `APP_MODE=supabase` enables account routes when `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` are configured.
+- Sign-up, sign-in, email verification, recovery and password reset use Supabase Auth in the browser client. Auth callback exchange, protected data access and server rendering use the cookie-based SSR client.
+- The publishable key is suitable for browser use only alongside the database's explicit grants and RLS policies. Ordinary operations do not use a service-role/secret key.
+- Deployment remains deferred. Auth redirect allowlists and email-delivery configuration are manual Supabase project setup.
 
 ## 4. Suggested source structure
 

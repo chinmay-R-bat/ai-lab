@@ -7,10 +7,12 @@ import { Badge } from "@/components/ui/badge";
 
 export function TripCard({
   trip,
+  isCloud = false,
   onDuplicate,
   onDelete,
 }: {
   trip: DemoTrip;
+  isCloud?: boolean;
   onDuplicate: (trip: DemoTrip) => void;
   onDelete: (trip: DemoTrip) => void;
 }) {
@@ -30,7 +32,7 @@ export function TripCard({
         />
         <span className="absolute left-4 top-4">
           <Badge className="bg-white/95 text-foreground">
-            {trip.status === "Draft" ? "Draft" : "Demo trip"}
+            {trip.status === "Draft" ? "Draft" : isCloud ? "Account trip" : "Demo trip"}
           </Badge>
         </span>
       </Link>

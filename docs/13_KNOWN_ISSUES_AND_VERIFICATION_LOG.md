@@ -31,6 +31,21 @@ This log separates code/test evidence from browser and provider verification. Un
 - No live OpenRouter request was made. Browser requests used the mock AI path; adapter and route tests stub HTTP. Live-provider quality remains unverified.
 - The browser pass did not complete visual/responsive checks for Phase 4. The map panel displayed `Loading map…`, and the development browser log reported `Worker failed to load` during the trip workspace; neither observation verifies final basemap rendering or attribution. Keep P4-UI-01, P4-UI-02, P4-MAP-01 and P4-OVERPASS-01 open as recorded above.
 
+## Phase 6 implementation and outstanding verification
+
+The Phase 6 code and versioned local Supabase migration were added without applying anything to a remote project. `APP_MODE=demo` remains the default. Automated checks and local database policy-test results are recorded below only after execution; they do not establish remote Supabase behavior or resolve the existing Phase 4 visual/provider entries.
+
+- 2026-11-29: `npm test` passed (126 tests across 18 files); `npm run lint` and `npm run typecheck` passed.
+- 2026-11-29: Supabase CLI v3.4.0 started the local stack and applied `20261129142512_wayfinder_phase6.sql`. `supabase test db` passed all 24 pgTAP assertions locally, including anonymous table restrictions, profile ownership/preference merge, trip ownership, child rows, denied cross-user update/delete and active/expired/revoked share behavior. This is local database evidence only; the remote project was not linked, inspected or changed.
+- 2026-11-29: `npm run build` passed with Next.js 16.4.6; the production build compiled, type-checked and generated all 29 static pages.
+- No live OpenRouter call was made. No configured remote Supabase Auth email flow or cloud browser workflow was available to verify. The production build and local pgTAP checks do not resolve P6-REMOTE-01, P6-AUTH-01, P6-BROWSER-01 or any outstanding Phase 4 issue.
+
+| ID | Area | Severity | Status | Reproduction steps | Evidence | Resolution criteria |
+|---|---|---|---|---|---|---|
+| P6-REMOTE-01 | Hosted schema and RLS | High | Pending project setup and explicit approval | Configure the local public Supabase URL/publishable key; after reviewing the migration, approve the explicit hosted migration command; sign in as two users and test ownership, child-row access, sharing expiry/revocation. | A versioned local migration and user-scoped SSR/API code exist. No remote database has been inspected or modified in this phase. | After approval, migration history matches the committed schema and two-user remote policy tests demonstrate isolation and share capability behavior. |
+| P6-AUTH-01 | Email verification and password recovery | Medium | Pending Supabase Auth setup | Configure email/password auth and the local callback allowlist; register, verify email, sign in, request recovery and reset the password. | Auth pages, PKCE callback, cookie session refresh and claim verification are implemented. No real Supabase email or account flow has been run. | Complete each flow against a configured project and confirm expired/invalid callbacks fail safely. |
+| P6-BROWSER-01 | Cloud account UI and persistence | Medium | Pending configured project/browser verification | In a cloud-enabled browser, create/edit/delete a trip, refresh My Trips, import a local trip, and create/revoke a share link; repeat private access checks while signed out and as another account. | Cloud routes and UI are implemented. Without a configured Supabase project, no cloud browser observation is claimed. | Record observed UI states and successful cloud round trips, ownership denial, import retry and anonymous read-only share behavior. |
+
 ## History
 
 - 2026-11-27: Created from retained Phase 4 remediation checkpoints because this requested log did not exist in the workspace. No additional Phase 4 provider requests or browser claims were made.

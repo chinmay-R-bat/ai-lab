@@ -8,12 +8,12 @@
 | Geography | Global target | Provider coverage must be treated transparently |
 | Platform | Web | User will build in VS Code with Copilot |
 | AI strategy | Hybrid | LLM + retrieved data + deterministic calculations/optimization |
-| LLM gateway | OpenRouter | Single configurable API gateway for model selection; begin with free-model routing, subject to quotas/capability testing |
+| LLM gateway | OpenRouter, with `AI_PROVIDER=mock` by default | Single configurable API gateway; live use requires an exact reviewed model slug and downstream-provider review |
 | Live AI activation | Mock by default; live requires explicit server gates, current local disclosure acknowledgement and per-page user selection | Prevents accidental inference and makes provider/model selection explicit |
 | Live model policy | Reject dynamic `openrouter/free` and `openrouter/auto` aliases until a specific model slug can be reviewed | These aliases can select different downstream providers; never assume one stable provider |
 | Budget | ₹0 development budget | Prefer OSS and free tiers; keep mock mode |
 | Frontend/backend | Next.js modular monolith | Simplifies local work and Copilot development |
-| Database/auth | Supabase intended | Hosted Postgres/Auth with RLS; can add after core demo |
+| Database/auth | Supabase Auth + Postgres with RLS; Phase 6 code and local migration are implemented | User-scoped SSR sessions and RLS secure cloud trips; demo remains the default, and remote migration is approval-gated |
 | Mapping renderer | MapLibre GL JS | Open source; style/tile provider remains separately configurable |
 | Map style | OpenFreeMap Liberty | Default public prototype style; configurable with `NEXT_PUBLIC_MAP_STYLE_URL` |
 | Geocoding | Open-Meteo | Selected for city/town search with public-service fair-use limits |
@@ -33,7 +33,7 @@
 - Public data providers are prototypes only unless their policies explicitly support the planned usage.
 - Phase 2 uses one local date and an end time later than the start time within that date for activities. Cross-midnight activity types should be split or get an explicit end-date model in a later phase.
 - Phase 3 mock travel times are generated deterministically from a synthetic pair hash and are labelled mock. They are not geographic estimates or route-provider output.
-- Phase 3 persists structured demo trips and edited activities in browser localStorage; Supabase and account-owned persistence remain deferred.
+- Demo mode persists structured trips and edited activities in browser localStorage. Supabase mode uses account-owned cloud persistence; local browser copies remain available for recovery and explicit import.
 - Phase 4 uses public Open-Meteo, Overpass and OpenFreeMap services only within their applicable fair-use, shared-service and attribution limits.
 - OpenRouteService is enabled only when `OPENROUTESERVICE_API_KEY` is present and `ROUTING_PROVIDER=openrouteservice`; missing credentials preserve the mock/unavailable fallback.
 
@@ -51,7 +51,7 @@ These are retained only as historical alternatives. They are not active provider
 - Whether first MVP default currency should be INR or browser locale (recommend browser locale with INR fallback when locale indicates India).
 - Whether user can create a multi-city itinerary in the first UI release (data model supports it; UI may follow after single-destination flow works).
 - Which map style/tiles provider should be used after local experimentation.
-- Which specific OpenRouter model is best after quality, structured-output support, privacy terms and free-tier availability are tested. The gateway is decided; the model slug remains configurable.
+- Which exact OpenRouter model slug to approve after reviewing quality, structured-output support, pricing and downstream-provider privacy terms. The gateway is decided; live use remains blocked until review.
 - The current browser-local consent mechanism is not server-audited. Do not treat it as durable consent for a multi-user deployment.
 
 ## 4. Deferred backlog

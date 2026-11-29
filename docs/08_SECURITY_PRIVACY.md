@@ -8,7 +8,7 @@ Collect only what is required to plan a trip. A typical trip needs origin/destin
 
 - Keep `.env.local` out of Git; commit only `.env.example`.
 - OpenRouter API keys and Supabase secret/service-role keys are server-only. Keep `OPENROUTER_API_KEY` out of `NEXT_PUBLIC_*` variables, browser code, Git, logs and error messages.
-- Public Supabase publishable key may be in the client only when RLS is correctly enforced.
+- Public Supabase publishable key may be in the client only when explicit least-privilege grants and RLS are enforced. Ordinary user operations use the authenticated SSR client and never need a secret/service-role key.
 - Never place secrets in prompts, logs, browser storage or error messages.
 - Restrict any provider key by API/service/referrer/IP when provider supports it.
 
@@ -16,7 +16,8 @@ Collect only what is required to plan a trip. A typical trip needs origin/destin
 
 - Use Supabase Auth SSR integration for App Router.
 - Enforce RLS on all private tables.
-- Verify current user server-side for every mutation.
+- Verify the server-side Supabase identity with `auth.getClaims()` for every protected page/API operation; do not authorize from `getSession()` alone.
+- `src/proxy.ts` refreshes cookie sessions but is not the authorization boundary. Server routes/pages independently verify identity and the database enforces ownership with RLS.
 - Verify parent trip ownership before reading/updating child rows.
 - Do not treat an unguessable UUID as a substitute for authorization.
 
@@ -26,7 +27,7 @@ Collect only what is required to plan a trip. A typical trip needs origin/destin
 - Generate tokens using a cryptographically secure random source.
 - Store only a one-way hash of the token.
 - Allow revocation and optional expiry.
-- Return a safe allow-listed projection, not the full database row.
+- Store a high-entropy token hash only. The narrowly scoped `resolve_trip_share(text)` database function uses `SECURITY DEFINER` with an empty fixed `search_path`, is executable anonymously only for the resolver, checks expiry/revocation, and returns an allow-listed read-only projection. It does not permit general anonymous SELECT on trips or children.
 - Never expose email, profile, assistant messages, private notes or internal IDs that are not needed.
 - Add rate limiting to public token resolution.
 
@@ -64,6 +65,8 @@ Collect only what is required to plan a trip. A typical trip needs origin/destin
 - Users can delete their trips and revoke sharing.
 - Provide a clear choice before generating a public share URL.
 - Demo/local data should be identified as local to the device/browser.
+- Cloud import is explicit and per-trip: validate against the structured trip schema, make imports idempotent by owner and legacy local ID, report partial failures, and never clear local storage as part of import.
+- The only browser-exposed Supabase credential is the publishable key; the server uses user cookies/claims for ordinary CRUD. The project does not configure a service-role key.
 - Do not use analytics or tracking by default in MVP.
 - Add retention/deletion handling for provider caches and trip revisions when user data is deleted.
 
