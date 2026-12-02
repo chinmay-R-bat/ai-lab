@@ -1,8 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { StructuredTripDraftSchema } from "@/domain/planning/structured-trip-schema";
 import { jsonError, requireCloudContext } from "@/lib/server/cloud-context";
+import { createCloudTripId } from "@/lib/server/trip-idempotency";
 import { SupabaseTripRepository } from "@/repositories/supabase-trip-repository";
 
 export async function GET(request: NextRequest) {
@@ -24,12 +24,14 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) return jsonError("The trip did not pass validation.", 400);
 
   try {
+    const sourceTripId = parsed.data.trip.id;
     const trip = {
       ...parsed.data.trip,
-      id: randomUUID(),
+      id: createCloudTripId(context.user.id, sourceTripId),
       updatedAt: new Date().toISOString(),
     };
     const saved = await new SupabaseTripRepository(context.client).save(trip, {
+      legacyLocalId: sourceTripId,
       changeMetadata: { action: "create" },
     });
     return NextResponse.json({ trip: saved }, { status: 201, headers: { "Cache-Control": "no-store" } });

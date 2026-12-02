@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { getAppMode, getSupabasePublicConfig } from "@/lib/config/app-mode";
@@ -14,9 +15,34 @@ export const metadata: Metadata = {
     "Discover a place, shape a thoughtful itinerary, and keep every travel detail in view.",
 };
 
-export default async function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: LayoutProps<"/">) {
   const mode = getAppMode();
   const cloudConfigured = getSupabasePublicConfig() !== null;
+
+  return (
+    <html lang="en" data-app-mode={mode}>
+      <body className="flex min-h-dvh flex-col">
+        <Suspense
+          fallback={
+            <SiteHeader mode={mode} userEmail={null} cloudConfigured={cloudConfigured} />
+          }
+        >
+          <AuthenticatedSiteHeader mode={mode} cloudConfigured={cloudConfigured} />
+        </Suspense>
+        <div className="flex-1">{children}</div>
+        <SiteFooter />
+      </body>
+    </html>
+  );
+}
+
+async function AuthenticatedSiteHeader({
+  mode,
+  cloudConfigured,
+}: {
+  mode: ReturnType<typeof getAppMode>;
+  cloudConfigured: boolean;
+}) {
   let userEmail: string | null = null;
   if (mode === "supabase" && cloudConfigured) {
     const client = await createSupabaseServerClient();
@@ -24,12 +50,6 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   }
 
   return (
-    <html lang="en" data-app-mode={mode}>
-      <body className="flex min-h-dvh flex-col">
-        <SiteHeader mode={mode} userEmail={userEmail} cloudConfigured={cloudConfigured} />
-        <div className="flex-1">{children}</div>
-        <SiteFooter />
-      </body>
-    </html>
+    <SiteHeader mode={mode} userEmail={userEmail} cloudConfigured={cloudConfigured} />
   );
 }

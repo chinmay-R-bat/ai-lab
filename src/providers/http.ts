@@ -15,6 +15,7 @@ export type ProviderFetchInput = {
   cacheTtlMs?: number;
   timeoutMs?: number;
   retryOnTransient?: boolean;
+  onDiagnostic?: (event: { outcome: "http_response" | "network_error" | "timeout" | "json_parse_error"; response?: Response; body?: string; errorName?: string }) => void;
 };
 
 export async function providerFetchJson(input: ProviderFetchInput): Promise<{ status: "success"; data: unknown } | ProviderHttpError> {
@@ -41,7 +42,9 @@ export async function providerFetchJson(input: ProviderFetchInput): Promise<{ st
     .then(async (response) => {
       if (!response.ok) {
         const status = response.status;
-        const upstreamDetail = await readUpstreamDetail(response);
+        const body = await response.clone().text().catch(() => "");
+        input.onDiagnostic?.({ outcome: "http_response", response, body });
+        const upstreamDetail = await readUpstreamDetail(new Response(body, { status }));
         if (status === 401 || status === 403) {
           throw Object.assign(new Error("Provider authentication was rejected."), {
             upstreamHttpStatus: status,
@@ -65,7 +68,13 @@ export async function providerFetchJson(input: ProviderFetchInput): Promise<{ st
           upstreamDetail,
         });
       }
-      const value: unknown = await response.json();
+      let value: unknown;
+      try {
+        value = await response.json();
+      } catch (error) {
+        input.onDiagnostic?.({ outcome: "json_parse_error", response, errorName: error instanceof Error ? error.name : "UnknownError" });
+        throw error;
+      }
       responseCache.set(cacheKey, {
         expiresAt: Date.now() + (input.cacheTtlMs ?? 15 * 60 * 1000),
         value,
@@ -81,6 +90,7 @@ export async function providerFetchJson(input: ProviderFetchInput): Promise<{ st
     const value = await request;
     return { status: "success", data: value };
   } catch (error) {
+    input.onDiagnostic?.({ outcome: error instanceof Error && error.name === "AbortError" ? "timeout" : "network_error", errorName: error instanceof Error ? error.name : "UnknownError" });
     const upstreamHttpStatus =
       error && typeof error === "object" && "upstreamHttpStatus" in error
         ? Number(error.upstreamHttpStatus)

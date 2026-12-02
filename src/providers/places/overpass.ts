@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Place } from "@/domain/planning/schemas";
 import type { PlacesProvider, ProviderResult } from "@/providers/contracts";
 import { providerFetchJson } from "@/providers/http";
+import { logOverpassDiagnostic, safeOverpassHostname, sanitizeOverpassBody } from "@/providers/overpass-diagnostics";
 
 const OverpassSchema = z.object({
   elements: z.array(z.object({
@@ -13,6 +14,9 @@ const OverpassSchema = z.object({
     tags: z.record(z.string(), z.string()).optional(),
   })).default([]),
 });
+
+const OVERPASS_QUERY_TIMEOUT_SECONDS = 12;
+const OVERPASS_REQUEST_TIMEOUT_MS = 15_000;
 
 export class OverpassPlacesProvider implements PlacesProvider {
   async searchNearby(input: {
@@ -35,7 +39,10 @@ export class OverpassPlacesProvider implements PlacesProvider {
       process.env.OVERPASS_BASE_URL ??
       "https://overpass-api.de/api/interpreter"
     ).replace(/\/$/, "");
-    const query = `[out:json][timeout:20];(nwr["tourism"](around:${radius},${input.latitude},${input.longitude});nwr["historic"](around:${radius},${input.latitude},${input.longitude});nwr["leisure"](around:${radius},${input.latitude},${input.longitude});nwr["amenity"="theatre"](around:${radius},${input.latitude},${input.longitude}););out center tags 100;`;
+    // The UI discards unnamed elements, so filter them upstream to avoid
+    // retrieving and serializing records that cannot become attraction cards.
+    const around = `(around:${radius},${input.latitude},${input.longitude})`;
+    const query = `[out:json][timeout:${OVERPASS_QUERY_TIMEOUT_SECONDS}];(nwr["tourism"]["name"]${around};nwr["historic"]["name"]${around};nwr["leisure"]["name"]${around};nwr["amenity"="theatre"]["name"]${around};);out center tags 100;`;
 
     const response = await providerFetchJson({
       url: baseUrl,
@@ -50,8 +57,21 @@ export class OverpassPlacesProvider implements PlacesProvider {
       },
       cacheKey: `overpass:${input.latitude.toFixed(4)}:${input.longitude.toFixed(4)}:${radius}`,
       cacheTtlMs: 24 * 60 * 60 * 1000,
-      timeoutMs: 25_000,
+      timeoutMs: OVERPASS_REQUEST_TIMEOUT_MS,
       retryOnTransient: false,
+      onDiagnostic: ({ outcome, response, body }) => logOverpassDiagnostic({
+        endpointHostname: safeOverpassHostname(baseUrl),
+        outcome,
+        ...(response ? {
+          status: response.status,
+          contentType: response.headers.get("content-type")?.slice(0, 100) ?? undefined,
+          server: response.headers.get("server")?.slice(0, 100) ?? undefined,
+          via: response.headers.get("via")?.slice(0, 100) ?? undefined,
+          responseDate: response.headers.get("date")?.slice(0, 80) ?? undefined,
+          requestId: (response.headers.get("x-request-id") ?? response.headers.get("request-id"))?.slice(0, 120) ?? undefined,
+        } : {}),
+        ...(body ? { responseBody: sanitizeOverpassBody(body) } : {}),
+      }),
     });
     if (response.status === "unavailable") return response;
     const parsed = OverpassSchema.safeParse(response.data);

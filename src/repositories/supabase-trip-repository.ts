@@ -5,6 +5,7 @@ import { StructuredTripDraftSchema } from "@/domain/planning/structured-trip-sch
 import type { StructuredTripDraft } from "@/services/planning-service";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import type { TripSaveOptions } from "@/repositories/trip-repository";
+import { logTripSnapshotRpcFailure } from "@/lib/supabase/error-diagnostics";
 
 export class TripConflictError extends Error {
   constructor(message = "This trip changed in another session. Reload it before saving again.") {
@@ -63,14 +64,17 @@ export class SupabaseTripRepository {
       p_change_metadata: (options.changeMetadata ?? { action: "save" }) as Json,
     });
 
+    if (error) logTripSnapshotRpcFailure(error);
     if (error?.code === "40001") throw new TripConflictError();
     if (error?.code === "P0002") throw new TripNotFoundError();
     if (error) throw new Error("The trip could not be saved. Your current version is unchanged.");
     const row = data?.[0];
     if (!row) throw new Error("The trip save did not return a saved version.");
-    const saved = await this.get(row.trip_id);
-    if (!saved) throw new TripNotFoundError();
-    return saved;
+    if (row.trip_id !== tripId) throw new Error("The trip save returned an unexpected trip ID.");
+    return parseSnapshot({
+      ...validated,
+      updatedAt: row.updated_at,
+    } as unknown as Json);
   }
 
   async importLocalTrip(
@@ -143,7 +147,25 @@ export class SupabaseTripRepository {
 }
 
 function parseSnapshot(value: Json): StructuredTripDraft {
-  const result = StructuredTripDraftSchema.safeParse(value);
+  const snapshot = normalizeDatabaseTimestamps(value);
+  const result = StructuredTripDraftSchema.safeParse(snapshot);
   if (!result.success) throw new Error("Saved trip data needs repair before it can be opened.");
   return result.data;
+}
+
+function normalizeDatabaseTimestamps(value: Json): Json {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
+  return {
+    ...value,
+    createdAt: normalizeTimestamptz(value.createdAt),
+    updatedAt: normalizeTimestamptz(value.updatedAt),
+  };
+}
+
+function normalizeTimestamptz(value: Json | undefined): Json | undefined {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?[+-]\d{2}(?::?\d{2})?$/.test(value)) {
+    return value;
+  }
+  const timestamp = new Date(value);
+  return Number.isNaN(timestamp.getTime()) ? value : timestamp.toISOString();
 }

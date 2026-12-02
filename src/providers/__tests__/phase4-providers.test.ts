@@ -83,9 +83,16 @@ describe("Phase 4 provider adapters", () => {
     expect(url).toBe("https://overpass.test/api/interpreter");
     expect(init.method).toBe("POST");
     expect(init.headers["User-Agent"]).toContain("Wayfinder/");
+    expect(init.headers.Accept).toBe("application/json");
+    expect(init.headers["Content-Type"]).toBe("application/x-www-form-urlencoded");
+    expect(init.signal).toBeInstanceOf(AbortSignal);
     const query = new URLSearchParams(String(init.body)).get("data") ?? "";
-    expect(query).toContain('[out:json][timeout:20]');
+    expect(query).toContain('[out:json][timeout:12]');
     expect(query).toContain('nwr["tourism"]');
+    expect(query).toContain('nwr["tourism"]["name"]');
+    expect(query).toContain('nwr["amenity"="theatre"]["name"]');
+    expect(query).toContain("around:5000,45.44,12.31");
+    expect(query).toContain("out center tags 100;");
   });
 
   it("rejects invalid attraction coordinates before provider lookup", async () => {
@@ -366,6 +373,43 @@ describe("Phase 4 provider adapters", () => {
       upstreamDetail: "406 Not Acceptable nginx",
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([406, 502])("maps upstream HTTP %i to application 503 without retrying", async (status) => {
+    vi.stubEnv("PLACES_PROVIDER", "overpass");
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(`upstream error ${status}`, { status }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await searchPlacesRoute(new Request("http://localhost/api/providers/places/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ latitude: 12.9716, longitude: 77.5946, radiusMeters: 5000 }),
+    }));
+    const result: unknown = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(result).toMatchObject({ status: "unavailable", upstreamHttpStatus: status });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("returns unavailable for malformed successful Overpass JSON", async () => {
+    vi.stubEnv("PLACES_PROVIDER", "overpass");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ elements: [{ id: "not-a-number", type: "node" }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    ));
+
+    const result = await new OverpassPlacesProvider().searchNearby({
+      latitude: 12.9716,
+      longitude: 77.5946,
+      radiusMeters: 5000,
+    });
+
+    expect(result).toMatchObject({ status: "unavailable", message: "Overpass returned an invalid response." });
   });
 
   it("uses the same-origin places route from the client adapter", async () => {
